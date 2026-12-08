@@ -10,12 +10,20 @@ jobs:
       - uses: actions/checkout@v4
       - id: p
         run: |
-          if [ -f BeceriBot.zip ]; then
-            unzip -q BeceriBot.zip -d proj
-            echo "dir=proj" >> $GITHUB_OUTPUT
+          shopt -s nullglob
+          if [ -f settings.gradle.kts ]; then
+            D=.
           else
-            echo "dir=." >> $GITHUB_OUTPUT
+            for z in *.zip; do unzip -oq "$z" -d proj; done
+            S=$(find . -name settings.gradle.kts -not -path './.git/*' | head -n1)
+            if [ -z "$S" ]; then
+              echo "Proje bulunamadi. Repodaki dosyalar:"
+              ls -la
+              exit 1
+            fi
+            D=$(dirname "$S")
           fi
+          echo "dir=$D" >> $GITHUB_OUTPUT
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
