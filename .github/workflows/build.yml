@@ -1,40 +1,81 @@
 name: Build APK
+
 on:
   push:
     branches: [main]
+  pull_request:
   workflow_dispatch:
+
+# Aynı anda gelen eski çalışmaları iptal eder
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  GRADLE_OPTS: "-Dorg.gradle.daemon=false -Dorg.gradle.jvmargs=-Xmx3g"
+
 jobs:
   build:
+    name: Debug APK
     runs-on: ubuntu-latest
+    timeout-minutes: 30
+
     steps:
-      - uses: actions/checkout@v4
-      - id: p
-        run: |
-          shopt -s nullglob
-          if [ -f settings.gradle.kts ]; then
-            D=.
-          else
-            for z in *.zip; do unzip -oq "$z" -d proj; done
-            S=$(find . -name settings.gradle.kts -not -path './.git/*' | head -n1)
-            if [ -z "$S" ]; then
-              echo "Proje bulunamadi. Repodaki dosyalar:"
-              ls -la
-              exit 1
-            fi
-            D=$(dirname "$S")
-          fi
-          echo "dir=$D" >> $GITHUB_OUTPUT
-      - uses: actions/setup-java@v4
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: JDK 17
+        uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: 17
-      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: "platform-tools platforms;android-34 build-tools;34.0.0"
+
+      - name: Gradle (önbellekli)
+        uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.9"
-          build-root-directory: ${{ steps.p.outputs.dir }}
-      - run: gradle assembleDebug --no-daemon
-        working-directory: ${{ steps.p.outputs.dir }}
-      - uses: actions/upload-artifact@v4
+          cache-read-only: ${{ github.ref != 'refs/heads/main' }}
+
+      - name: Gradle sürümünü göster
+        run: gradle --version
+
+      - name: Derle
+        run: gradle assembleDebug --no-daemon --stacktrace --warning-mode=summary
+
+      - name: APK'yı bul ve adlandır
+        run: |
+          APK=$(find app/build/outputs/apk/debug -name "*.apk" | head -n 1)
+          if [ -z "$APK" ]; then
+            echo "::error::APK üretilemedi"
+            exit 1
+          fi
+          mkdir -p dist
+          cp "$APK" dist/efsun-bot-${{ github.run_number }}.apk
+          ls -lh dist
+
+      - name: APK'yı yükle
+        uses: actions/upload-artifact@v4
         with:
-          name: beceri-bot-apk
-          path: ${{ steps.p.outputs.dir }}/app/build/outputs/apk/debug/app-debug.apk
+          name: efsun-bot-apk
+          path: dist/*.apk
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Hata olursa raporları yükle
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-reports
+          path: |
+            app/build/reports/**
+            **/build/outputs/logs/**
+          if-no-files-found: ignore
+          retention-days: 7
