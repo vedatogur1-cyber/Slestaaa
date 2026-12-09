@@ -21,12 +21,23 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Zip varsa aç
+        run: |
+          if [ ! -f settings.gradle.kts ]; then
+            Z=$(ls *.zip 2>/dev/null | head -n 1)
+            if [ -n "$Z" ]; then
+              echo "Açılıyor: $Z"
+              mkdir -p proje
+              unzip -q -o "$Z" -d proje
+            fi
+          fi
+
       - name: Proje kökünü bul
         id: root
         run: |
-          F=$(find . -name settings.gradle.kts -not -path "*/node_modules/*" | head -n 1)
+          F=$(find . -name settings.gradle.kts -not -path "./.git/*" | head -n 1)
           if [ -z "$F" ]; then
-            echo "::error::settings.gradle.kts bulunamadı. Dosyalar repoda şöyle:"
+            echo "::error::settings.gradle.kts bulunamadı. Repodaki dosyalar:"
             find . -maxdepth 3 -not -path "./.git/*" | head -50
             exit 1
           fi
@@ -63,7 +74,7 @@ jobs:
 
       - name: APK'yı hazırla
         run: |
-          APK=$(find "${{ steps.root.outputs.dir }}" -path "*outputs/apk/debug/*.apk" | head -n 1)
+          APK=$(find . -path "*outputs/apk/debug/*.apk" | head -n 1)
           [ -z "$APK" ] && { echo "::error::APK üretilemedi"; exit 1; }
           mkdir -p dist
           cp "$APK" dist/efsun-bot-${{ github.run_number }}.apk
