@@ -1,96 +1,32 @@
-name: Build APK
-
+.name: Build APK
 on:
   push:
-    branches: [main]
+    branches: [main, master]
   workflow_dispatch:
-
-concurrency:
-  group: build-${{ github.ref }}
-  cancel-in-progress: true
-
-permissions:
-  contents: read
-
 jobs:
   build:
-    name: Debug APK
     runs-on: ubuntu-latest
-    timeout-minutes: 30
-
     steps:
       - uses: actions/checkout@v4
-
-      - name: Zip varsa aç
-        run: |
-          if [ ! -f settings.gradle.kts ]; then
-            Z=$(ls *.zip 2>/dev/null | head -n 1)
-            if [ -n "$Z" ]; then
-              echo "Açılıyor: $Z"
-              mkdir -p proje
-              unzip -q -o "$Z" -d proje
-            fi
-          fi
-
-      - name: Proje kökünü bul
-        id: root
-        run: |
-          F=$(find . -name settings.gradle.kts -not -path "./.git/*" | head -n 1)
-          if [ -z "$F" ]; then
-            echo "::error::settings.gradle.kts bulunamadı. Repodaki dosyalar:"
-            find . -maxdepth 3 -not -path "./.git/*" | head -50
-            exit 1
-          fi
-          DIR=$(dirname "$F")
-          echo "dir=$DIR" >> "$GITHUB_OUTPUT"
-          echo "Proje kökü: $DIR"
-          ls -la "$DIR"
-
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: 17
-
-      - uses: android-actions/setup-android@v3
-        with:
-          packages: "platform-tools platforms;android-34 build-tools;34.0.0"
-
-      - uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: "8.9"
-
-      - name: Derle
-        working-directory: ${{ steps.root.outputs.dir }}
+          java-version: 21
+      - run: npm install
+      - run: npm run build
+      - run: npx cap add android
+      - name: Portrait
+        run: sed -i 's/<activity/<activity android:screenOrientation="portrait"/' android/app/src/main/AndroidManifest.xml
+      - run: npx cap sync android
+      - name: Build debug APK
+        working-directory: android
         run: |
-          set +e
-          gradle assembleDebug --no-daemon --stacktrace --console=plain 2>&1 | tee build.log
-          CODE=${PIPESTATUS[0]}
-          if [ $CODE -ne 0 ]; then
-            echo "::group::ASIL HATA (What went wrong)"
-            grep -n -A 12 "What went wrong" build.log | head -60
-            echo "::endgroup::"
-            exit $CODE
-          fi
-
-      - name: APK'yı hazırla
-        run: |
-          APK=$(find . -path "*outputs/apk/debug/*.apk" | head -n 1)
-          [ -z "$APK" ] && { echo "::error::APK üretilemedi"; exit 1; }
-          mkdir -p dist
-          cp "$APK" dist/efsun-bot-${{ github.run_number }}.apk
-
+          chmod +x gradlew
+          ./gradlew assembleDebug
       - uses: actions/upload-artifact@v4
         with:
-          name: efsun-bot-apk
-          path: dist/*.apk
-          if-no-files-found: error
-          retention-days: 30
-
-      - name: Hata logunu yükle
-        if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: build-log
-          path: "**/build.log"
-          if-no-files-found: ignore
-          retention-days: 7
+          name: FistBreakout-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
