@@ -5,13 +5,32 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: unzip -o telefon.zip
+      - name: Zip dosyasini ac
+        run: |
+          shopt -s nullglob nocaseglob
+          zips=(*.zip)
+          if [ ${#zips[@]} -gt 1 ]; then
+            echo "::error::Depoda birden fazla zip var. Eskileri sil, yalnizca yenisi kalsin."; exit 1
+          fi
+          if [ ${#zips[@]} -eq 1 ]; then
+            unzip -o "${zips[0]}" -d proje
+          fi
+          ayar=$(find . -name settings.gradle | head -n 1)
+          if [ -z "$ayar" ]; then
+            echo "::error::telefon.zip depoda yok. Add file > Upload files ile yukle."; ls -la; exit 1
+          fi
+          echo "PROJE=$(dirname "$ayar")" >> "$GITHUB_ENV"
       - uses: actions/setup-java@v4
-        with: { distribution: temurin, java-version: 17 }
+        with:
+          distribution: temurin
+          java-version: 17
       - uses: gradle/actions/setup-gradle@v4
-        with: { gradle-version: '8.7' }
-      - run: gradle assembleDebug
+        with:
+          gradle-version: '8.7'
+      - name: APK derle
+        run: gradle -p "$PROJE" assembleDebug --stacktrace
       - uses: actions/upload-artifact@v4
         with:
           name: TelefonBakim-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
+          path: ${{ env.PROJE }}/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
