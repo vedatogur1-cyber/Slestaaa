@@ -22,21 +22,29 @@ jobs:
       - name: Checkout source
         uses: actions/checkout@v4
 
-      - name: Find project
+      - name: Find newest project
         id: project
         run: |
-          if [ -z "$(find . -name settings.gradle -print -quit)" ]; then
-            for z in *.zip; do
-              if [ -f "$z" ]; then unzip -oq "$z"; fi
-            done
-          fi
-          F=$(find . -name settings.gradle -print -quit)
-          if [ -z "$F" ]; then
-            echo "::error::settings.gradle bulunamadi"
+          n=0
+          for z in *.zip; do
+            if [ -f "$z" ]; then n=$((n+1)); mkdir -p "_zip/$n"; unzip -oq "$z" -d "_zip/$n"; fi
+          done
+          best=-1
+          dir=""
+          while IFS= read -r f; do
+            v=$(sed -n 's/.*versionCode[ =]*\([0-9][0-9]*\).*/\1/p' "$f" | head -n 1)
+            if [ -n "$v" ] && [ "$v" -gt "$best" ]; then
+              best=$v
+              dir=$(dirname "$(dirname "$f")")
+            fi
+          done < <(find . -path '*/app/build.gradle')
+          if [ -z "$dir" ] || [ ! -f "$dir/settings.gradle" ]; then
+            echo "::error::Proje bulunamadi"
             ls -R
             exit 1
           fi
-          echo "dir=$(dirname "$F")" >> "$GITHUB_OUTPUT"
+          echo "Secilen: $dir (versionCode $best)"
+          echo "dir=$dir" >> "$GITHUB_OUTPUT"
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
@@ -60,6 +68,16 @@ jobs:
       - name: Build debug APK
         working-directory: ${{ steps.project.outputs.dir }}
         run: gradle --no-daemon --stacktrace assembleDebug
+
+      - name: Check models and sounds in APK
+        working-directory: ${{ steps.project.outputs.dir }}
+        run: |
+          apk=app/build/outputs/apk/debug/app-debug.apk
+          list=$(unzip -Z1 "$apk")
+          for f in $(cd app/src/main && find assets -type f); do
+            echo "$list" | grep -qxF "$f" || { echo "::error::APK icinde yok: $f"; exit 1; }
+            echo "OK $f"
+          done
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
