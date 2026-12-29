@@ -1,28 +1,15 @@
-name: APK
+name: APK derle
 on: [push, workflow_dispatch]
 jobs:
-  build:
+  apk:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Zip dosyasini ac
-        run: |
-          rm -rf proje
-          unzip -o telefon.zip -d proje
+      - run: unzip -o korocagi.zip
       - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: 17
+        with: { distribution: temurin, java-version: 17 }
       - uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '8.7'
-      - name: APK derle
-        run: |
-          gradle -p proje assembleDebug --stacktrace > derleme.log 2>&1 && exit 0
-          echo "===== HATANIN SEBEBI ====="
-          grep -A15 -E "What went wrong|error:" derleme.log | head -n 50
-          exit 1
+        with: { gradle-version: '8.7' }
+      - run: gradle assembleDebug --no-daemon
       - uses: actions/upload-artifact@v4
-        with:
-          name: TelefonBakim-apk
-          path: proje/app/build/outputs/apk/debug/app-debug.apk
+        with: { name: KorOcagi-apk, path: app/build/outputs/apk/debug/app-debug.apk }
